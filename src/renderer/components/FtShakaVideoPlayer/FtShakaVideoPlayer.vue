@@ -999,6 +999,8 @@ function handleControlsContainerWheel(event) {
         mouseScrollSkipHandler(event)
       }
     }
+  } else if (event.target.closest('.shaka-overflow-menu-button')) {
+    mouseScrollPlaybackRateHandler(event)
   }
 }
 
@@ -1024,9 +1026,7 @@ function addUICustomizations() {
   controlsContainer.removeEventListener('click', handleControlsContainerClick, true)
 
   if (!useVrMode.value) {
-    if (videoVolumeMouseScroll.value || videoSkipMouseScroll.value || videoPlaybackRateMouseScroll.value) {
-      controlsContainer.addEventListener('wheel', handleControlsContainerWheel)
-    }
+    controlsContainer.addEventListener('wheel', handleControlsContainerWheel)
 
     if (videoPlaybackRateMouseScroll.value && canSeek()) {
       controlsContainer.addEventListener('click', handleControlsContainerClick, true)
@@ -2113,9 +2113,9 @@ const mouseScrollThrottleWaitMs = 200
  */
 function mouseScrollPlaybackRate(event) {
   if ((event.deltaY < 0 || event.deltaX > 0)) {
-    changePlayBackRate(0.05)
+    changePlayBackRate(videoPlaybackRateInterval.value)
   } else if ((event.deltaY > 0 || event.deltaX < 0)) {
-    changePlayBackRate(-0.05)
+    changePlayBackRate(-videoPlaybackRateInterval.value)
   }
 }
 const mouseScrollPlaybackRateThrottle = throttle(mouseScrollPlaybackRate, mouseScrollThrottleWaitMs)
