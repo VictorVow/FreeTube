@@ -1308,9 +1308,10 @@ if (process.env.SUPPORTS_LOCAL_API && props.sabrData) {
       sabrAbortController.signal,
     )
   }, 1000))
-  sabrStream.onReloadOnce(() => {
+  sabrStream.onReloadOnce((cause) => {
     sabrAbortController.abort()
-    emit('player-reload-requested')
+    // `sabr:<cause>` — the watch page names the cause in its toast
+    emit('player-reload-requested', `sabr:${cause}`)
   })
 }
 

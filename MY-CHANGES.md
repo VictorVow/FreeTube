@@ -15,6 +15,8 @@ This document describes the commits on the `fork` branch that sit on top of upst
 9. [feat: authenticated local playback via imported Firefox cookies](#feat-authenticated-local-playback-via-imported-firefox-cookies)
 10. [feat: subscribe to playlists like a channel](#feat-subscribe-to-playlists-like-a-channel)
 11. [feat: add proxy toggle button to watch page toolbar](#feat-add-proxy-toggle-button-to-watch-page-toolbar)
+12. [feat: add video transcript section to watch page](#feat-add-video-transcript-section-to-watch-page)
+13. [SABR: a pending PO token is replaced in the live session, not by a reload](#sabr-a-pending-po-token-is-replaced-in-the-live-session-not-by-a-reload)
 
 ---
 
@@ -143,6 +145,22 @@ Adds an `FtIconButton` to the watch page action-buttons row, immediately left of
 - Tooltip strings `Proxy: on` / `Proxy: off` are added under `Settings.Proxy Settings` in `en-US.yaml`.
 
 Touches `src/renderer/components/WatchVideoInfo/WatchVideoInfo.{vue,css}` and `static/locales/en-US.yaml`.
+
+## feat: add video transcript section to watch page
+
+Shows a collapsible Transcript card between chapters and description on videos with captions. Fetches segments via the video's timedtext caption tracks (the `/get_transcript` endpoint is currently blocked by YouTube bot detection, see LuanRT/YouTube.js#1102). Clicking a segment seeks the player; a language dropdown appears when multiple tracks exist and a download button exports the transcript as a `.txt` file. The currently spoken segment is highlighted and auto-scrolled into view as the video plays, pausing briefly when the user scrolls manually. Local API only — Invidious does not expose transcripts.
+
+New `WatchVideoTranscript` component; touches `helpers/api/local.js`, the `Watch` view, and `en-US.yaml`.
+
+## SABR: a pending PO token is replaced in the live session, not by a reload
+
+Cherry-picked from the `ShiroiKuma0/shiroikuma-jiyudoga` fork. Fixes the stall at ~0:59-1:01 on SABR playback (upstream FreeTube issue #10024): when googlevideo grades the proof-of-origin token as "pending" (STREAM_PROTECTION_STATUS 2), it serves only the first minute of media and then nothing but control parts, so the old retry-loop guard ended up rebuilding the whole player, sometimes several times per video.
+
+- On the first status 2 or 3 answer, `SabrSchemePlugin` mints a fresh content-bound token via the new `refreshPoToken` callback on `sabrData` — `generateFreshContentPoToken` in `local.js` re-fetches the watch page for a fresh challenge and calls `window.ftElectron.generatePoToken` (Electron only) — then swaps the token into the running stream state and bumps its generation so retries carry the new token. Up to three refreshes per session, one in flight at a time, and acceptance is logged.
+- Every player reload now names its cause (`sabr:server`, `sabr:backoff-loop`, `sabr:retry-loop`) in the log and in the toast, plus session age, request count, host, protection status and per-cause details, so a reload can be told apart on devices where the log is out of reach. `onPlayerReloadRequested` in `Watch.js` takes the cause and formats the toast.
+- Adapted during the cherry-pick: the source repo's earlier commits carried a refused-response logger and an Android hardware decoder-stall recovery feature, which were left out (their supporting state and hooks don't exist here); the Android `generatePOToken` branch was dropped since this fork is Electron only.
+
+Touches `src/renderer/components/ft-shaka-video-player/ft-shaka-video-player.js`, `src/renderer/helpers/api/local.js`, `src/renderer/helpers/player/SabrSchemePlugin.js`, and `src/renderer/views/Watch/Watch.{js,vue}`.
 
 ---
 

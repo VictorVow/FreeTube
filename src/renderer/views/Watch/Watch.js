@@ -28,6 +28,7 @@ import {
   showToast
 } from '../../helpers/utils'
 import {
+  generateFreshContentPoToken,
   getAccountCookie,
   getLocalTranscript,
   getLocalVideoInfo,
@@ -53,6 +54,7 @@ import { useI18n } from 'vue-i18n'
  * @typedef {{
  *   url: string,
  *   poToken: string,
+ *   refreshPoToken?: () => Promise<string>,
  *   ustreamerConfig: string,
  *   clientInfo: {
  *     clientName: number,
@@ -1749,9 +1751,13 @@ export default defineComponent({
       url.searchParams.set('alr', 'yes')
       url.searchParams.set('cpn', videoInfo.cpn)
 
+      const videoId = this.videoId
+
       this.sabrData = {
         url: url.toString(),
         poToken,
+        // a token YouTube leaves "pending" streams only the first minute (SabrSchemePlugin)
+        refreshPoToken: () => generateFreshContentPoToken(videoId),
         ustreamerConfig: videoInfo.player_config.media_common_config.media_ustreamer_request_config.video_playback_ustreamer_config,
         clientInfo
       }
@@ -2069,8 +2075,24 @@ export default defineComponent({
       await this.reloadView()
     }, 1000),
 
-    async onSabrReloadRequested() {
-      showToast('Reloading player according to SABR request')
+    /**
+     * The player's rebuild request. `cause` is `sabr:server` (YouTube's own reload part) or
+     * `sabr:backoff-loop` / `sabr:retry-loop` (our loop guards in SabrSchemePlugin). The cause
+     * rides in the toast so a reload on the phone, where the log is out of reach, can still be
+     * told apart.
+     * @param {string} [cause]
+     */
+    async onPlayerReloadRequested(cause) {
+      const reason = cause?.startsWith('sabr:') ? cause.slice('sabr:'.length) : cause
+      await this.onSabrReloadRequested(`Reloading player according to SABR request${reason ? ` (${reason})` : ''}`)
+    },
+
+    /**
+     * @param {string} [message] what to tell while the player is rebuilt. The player's event
+     * carries no payload, so the SABR wording stays the default.
+     */
+    async onSabrReloadRequested(message = 'Reloading player according to SABR request') {
+      showToast(message)
       await this.saveWatchProgressForReload()
       await this.reloadView()
     },
