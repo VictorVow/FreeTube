@@ -588,6 +588,29 @@ async function getWatchHTMLWatchPage(videoId, fetchFunc, cookie = undefined) {
 }
 
 /**
+ * A fresh content-bound proof-of-origin token for `videoId`, minted from a fresh page's challenge,
+ * for a streaming session YouTube has not accepted the first token for (SabrSchemePlugin).
+ * @param {string} videoId
+ * @returns {Promise<string>}
+ */
+export async function generateFreshContentPoToken(videoId) {
+  const htmlExtracts = await getWatchHTMLWatchPage(videoId, fetch)
+
+  const args = [
+    videoId,
+    JSON.stringify(htmlExtracts.session.context),
+    JSON.stringify(htmlExtracts.initialAttestationData),
+    JSON.stringify(htmlExtracts.ytConfig)
+  ]
+
+  if (process.env.IS_ELECTRON) {
+    return await window.ftElectron.generatePoToken(...args)
+  }
+
+  throw new Error('No PO token generator on this platform')
+}
+
+/**
  * @param {object} ytConfig
  * @param {(input, init) => Promise<Response>} fetchFunc
  * @param {string|undefined} cookie optional YouTube account cookie string, used to make authenticated requests (so signed-in-only videos can play)
