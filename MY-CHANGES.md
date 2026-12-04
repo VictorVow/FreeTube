@@ -17,6 +17,7 @@ This document describes the commits on the `fork` branch that sit on top of upst
 11. [feat: add proxy toggle button to watch page toolbar](#feat-add-proxy-toggle-button-to-watch-page-toolbar)
 12. [feat: add video transcript section to watch page](#feat-add-video-transcript-section-to-watch-page)
 13. [SABR: a pending PO token is replaced in the live session, not by a reload](#sabr-a-pending-po-token-is-replaced-in-the-live-session-not-by-a-reload)
+14. [fix: one SABR backoff no longer triggers a player reload](#fix-one-sabr-backoff-no-longer-triggers-a-player-reload)
 
 ---
 
@@ -161,6 +162,12 @@ Cherry-picked from the `ShiroiKuma0/shiroikuma-jiyudoga` fork. Fixes the stall a
 - Adapted during the cherry-pick: the source repo's earlier commits carried a refused-response logger and an Android hardware decoder-stall recovery feature, which were left out (their supporting state and hooks don't exist here); the Android `generatePOToken` branch was dropped since this fork is Electron only.
 
 Touches `src/renderer/components/ft-shaka-video-player/ft-shaka-video-player.js`, `src/renderer/helpers/api/local.js`, `src/renderer/helpers/player/SabrSchemePlugin.js`, and `src/renderer/views/Watch/Watch.{js,vue}`.
+
+## fix: one SABR backoff no longer triggers a player reload
+
+The backoff-loop guard in `SabrSchemePlugin` added the backoff it had just waited out to `cumulativeBackOffTimeMs` and then added it again when comparing against the 30 s request timeout. A single 16 s backoff from YouTube (16 + 16 = 32 s) therefore rebuilt the player right after the wait instead of sending the retry, and the new session got the same 16 s backoff, looping indefinitely (logged as `SABR player reload (backoff-loop)` at session age ~16 s with one backoff). The guard now counts each backoff once. Upstream has the same bug.
+
+Touches `src/renderer/helpers/player/SabrSchemePlugin.js`.
 
 ---
 
