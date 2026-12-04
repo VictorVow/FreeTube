@@ -422,7 +422,8 @@ async function doRequest(
       currentState.cumulativeBackOffRequested += 1
       const timeoutMs = operationInputs.request.retryParameters.timeout
       // Detect infinite backoff loop by no. of times requested and cumulative time approaching timeout
-      if (currentState.cumulativeBackOffRequested >= 3 || (timeoutMs > 0 && timeoutMs <= (currentState.cumulativeBackOffTimeMs + currentBackoffTimeMs))) {
+      // cumulativeBackOffTimeMs already includes this backoff; adding it again made one 16 s backoff reload forever
+      if (currentState.cumulativeBackOffRequested >= 3 || (timeoutMs > 0 && timeoutMs <= currentState.cumulativeBackOffTimeMs)) {
         shouldReloadDueToBackoffLoop = true
       }
     }
