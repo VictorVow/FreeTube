@@ -18,6 +18,7 @@ This document describes the commits on the `fork` branch that sit on top of upst
 12. [feat: add video transcript section to watch page](#feat-add-video-transcript-section-to-watch-page)
 13. [SABR: a pending PO token is replaced in the live session, not by a reload](#sabr-a-pending-po-token-is-replaced-in-the-live-session-not-by-a-reload)
 14. [fix: one SABR backoff no longer triggers a player reload](#fix-one-sabr-backoff-no-longer-triggers-a-player-reload)
+15. [feat: proxy button cycles Off, ts-exit and NymVPN, right-click changes server](#feat-proxy-button-cycles-off-ts-exit-and-nymvpn-right-click-changes-server)
 
 ---
 
@@ -168,6 +169,17 @@ Touches `src/renderer/components/ft-shaka-video-player/ft-shaka-video-player.js`
 The backoff-loop guard in `SabrSchemePlugin` added the backoff it had just waited out to `cumulativeBackOffTimeMs` and then added it again when comparing against the 30 s request timeout. A single 16 s backoff from YouTube (16 + 16 = 32 s) therefore rebuilt the player right after the wait instead of sending the retry, and the new session got the same 16 s backoff, looping indefinitely (logged as `SABR player reload (backoff-loop)` at session age ~16 s with one backoff). The guard now counts each backoff once. Upstream has the same bug.
 
 Touches `src/renderer/helpers/player/SabrSchemePlugin.js`.
+
+## feat: proxy button cycles Off, ts-exit and NymVPN, right-click changes server
+
+Each press of the watch page proxy button moves to the next state: Off (grey), ts-exit (red, port 8888), NymVPN (green, port 8889). Both proxies run on ts-exit and are deployed by the self-hosted `Egress-proxy` repo.
+
+- The state is derived from the existing `useProxy` and `proxyPort` settings, so there is no new setting: it survives restarts, and Proxy Settings and the PO token generator follow it. The protocol and host still come from Proxy Settings; only the port is switched, via constants in `WatchVideoInfo.vue`.
+- The tooltip names the current state. `Proxy: on` is replaced by `Proxy: ts-exit` and `Proxy: NymVPN` in `en-US.yaml`.
+- YouTube blocks some Nym servers (403 errors), so right-clicking the button while it is on NymVPN changes server. It runs `nym-vpnc reconnect` on ts-exit over SSH and waits for the tunnel to come back (up to about 30 s). Meanwhile the button turns amber with a spinning icon, and toasts mark the start and result. Right-click does nothing in the other states.
+- The SSH target and command are fixed in the main process, via a new `RECONNECT_NYM` IPC channel, and it needs passwordless SSH to `ubuntu@100.64.0.5`.
+
+Touches `src/constants.js`, `src/main/index.js`, `src/preload/interface.js`, `src/renderer/components/WatchVideoInfo/WatchVideoInfo.{vue,css}` and `static/locales/en-US.yaml`.
 
 ---
 

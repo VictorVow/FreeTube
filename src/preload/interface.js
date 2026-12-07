@@ -58,6 +58,13 @@ export default {
   },
 
   /**
+   * @returns {Promise<boolean>} whether NymVPN is connected again
+   */
+  reconnectNym: () => {
+    return ipcRenderer.invoke(IpcChannels.RECONNECT_NYM)
+  },
+
+  /**
    * @param {string} authorization
    * @param {string} url
    */

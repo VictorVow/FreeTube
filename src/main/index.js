@@ -1361,6 +1361,32 @@ function runApp() {
     session.defaultSession.closeAllConnections()
   })
 
+  // Moves NymVPN on ts-exit to another gateway and waits until it is connected again.
+  ipcMain.handle(IpcChannels.RECONNECT_NYM, (event) => {
+    if (!isFreeTubeUrl(event.senderFrame.url)) {
+      return false
+    }
+
+    // The AppImage's bundled libraries must not leak into the system's ssh
+    const { LD_LIBRARY_PATH, ...env } = process.env
+
+    return new Promise((resolve) => {
+      cp.execFile('ssh', [
+        '-o', 'BatchMode=yes',
+        '-o', 'ConnectTimeout=10',
+        'ubuntu@100.64.0.5',
+        'sudo -n nym-vpnc reconnect && for i in $(seq 15); do sleep 2; sudo -n nym-vpnc status | grep -q "^State: Connected" && exit 0; done; exit 1'
+      ], { env, timeout: 60_000 }, (error) => {
+        if (error) {
+          console.error('Failed to reconnect NymVPN:', error)
+        }
+
+        session.defaultSession.closeAllConnections()
+        resolve(!error)
+      })
+    })
+  })
+
   // #region navigation history
 
   const NAV_HISTORY_DISPLAY_LIMIT = 15
