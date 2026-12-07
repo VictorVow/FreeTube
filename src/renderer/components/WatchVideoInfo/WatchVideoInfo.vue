@@ -136,11 +136,12 @@
           <FtIconButton
             v-if="USING_ELECTRON"
             class="proxyButton"
-            :class="{ inactive: !useProxy }"
+            :class="{ inactive: proxyMode === 'off', nym: proxyMode === 'nym', reconnecting: reconnectingNym }"
             :title="proxyButtonTitle"
-            :icon="['fas', 'network-wired']"
+            :icon="['fas', reconnectingNym ? 'rotate' : 'network-wired']"
             :theme="useProxy ? 'primary' : 'secondary'"
-            @click="toggleProxy"
+            @click="cycleProxy"
+            @contextmenu="reconnectNym"
           />
           <FtIconButton
             v-if="USING_ELECTRON"
@@ -186,7 +187,7 @@
 
 <script setup>
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import FtCard from '../ft-card/ft-card.vue'
@@ -413,26 +414,65 @@ function toggleSwapWatchPageSections() {
 /** @type {import('vue').ComputedRef<boolean>} */
 const useProxy = computed(() => store.getters.getUseProxy)
 
-const proxyUrl = computed(() => {
-  return `${store.getters.getProxyProtocol}://${store.getters.getProxyHostname}:${store.getters.getProxyPort}`
+// The proxies share a host (the one in Proxy Settings) and differ only by port
+const TS_EXIT_PROXY_PORT = '8888'
+const NYM_PROXY_PORT = '8889'
+
+/** @type {import('vue').ComputedRef<'off' | 'ts-exit' | 'nym'>} */
+const proxyMode = computed(() => {
+  if (!useProxy.value) {
+    return 'off'
+  }
+
+  return store.getters.getProxyPort === NYM_PROXY_PORT ? 'nym' : 'ts-exit'
 })
 
 const proxyButtonTitle = computed(() => {
-  return useProxy.value
-    ? t('Settings.Proxy Settings.Toggle On')
-    : t('Settings.Proxy Settings.Toggle Off')
+  switch (proxyMode.value) {
+    case 'nym':
+      return t('Settings.Proxy Settings.Toggle NymVPN')
+    case 'ts-exit':
+      return t('Settings.Proxy Settings.Toggle ts-exit')
+    default:
+      return t('Settings.Proxy Settings.Toggle Off')
+  }
 })
 
-function toggleProxy() {
+/** Off -> ts-exit -> NymVPN -> Off */
+function cycleProxy() {
+  const enable = proxyMode.value !== 'nym'
+  const port = proxyMode.value === 'ts-exit' ? NYM_PROXY_PORT : TS_EXIT_PROXY_PORT
+
   if (process.env.IS_ELECTRON) {
-    if (useProxy.value) {
-      window.ftElectron.disableProxy()
+    if (enable) {
+      window.ftElectron.enableProxy(`${store.getters.getProxyProtocol}://${store.getters.getProxyHostname}:${port}`)
     } else {
-      window.ftElectron.enableProxy(proxyUrl.value)
+      window.ftElectron.disableProxy()
     }
   }
 
-  store.dispatch('updateUseProxy', !useProxy.value)
+  store.dispatch('updateProxyPort', port)
+  store.dispatch('updateUseProxy', enable)
+}
+
+const reconnectingNym = ref(false)
+
+/** Right click while on NymVPN: switch to another Nym gateway */
+async function reconnectNym() {
+  if (!process.env.IS_ELECTRON || proxyMode.value !== 'nym' || reconnectingNym.value) {
+    return
+  }
+
+  reconnectingNym.value = true
+  showToast(t('Settings.Proxy Settings.NymVPN Reconnecting'))
+
+  try {
+    showToast(await window.ftElectron.reconnectNym()
+      ? t('Settings.Proxy Settings.NymVPN Reconnected')
+      : t('Settings.Proxy Settings.NymVPN Reconnect Failed'))
+  } finally {
+    reconnectingNym.value = false
+  }
 }
 
 /** @type {import('vue').ComputedRef<boolean>} */

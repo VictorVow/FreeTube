@@ -167,6 +167,32 @@
   background-color: #696969;
 }
 
+/* Green when the proxy is NymVPN (ts-exit uses the primary colour). */
+.proxyButton.nym :deep(.iconButton.primary) {
+  background-color: #388e3c;
+  color: #fff;
+}
+
+.proxyButton.nym :deep(.iconButton.primary:hover),
+.proxyButton.nym :deep(.iconButton.primary:focus-visible) {
+  background-color: #2e7d32;
+}
+
+/* Amber with a spinning icon while NymVPN changes server (right click). */
+.proxyButton.nym.reconnecting :deep(.iconButton.primary) {
+  background-color: #ef6c00;
+}
+
+.proxyButton.reconnecting :deep(.icon) {
+  animation: proxy-reconnecting 1s linear infinite;
+}
+
+@keyframes proxy-reconnecting {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Grey out the account cookies toggle when authenticated playback is off. */
 .accountCookiesButton.inactive :deep(.iconButton.secondary) {
   background-color: #808080;
