@@ -529,8 +529,6 @@ async function getHTMLPage(url, kind) {
 async function getWatchHTMLWatchPage(videoId, fetchFunc, cookie = undefined) {
   let htmlPage, ytConfig, initialAttestationData
 
-  // eslint-disable-next-line no-unassigned-vars
-  let playerResponse
   let nextResponse
   /** @type {string | undefined} */
   let playerId
@@ -540,24 +538,6 @@ async function getWatchHTMLWatchPage(videoId, fetchFunc, cookie = undefined) {
   } else {
     try {
       ({ htmlPage, ytConfig, initialAttestationData, playerId } = await getHTMLPage(`https://www.youtube.com/watch?v=${videoId}&bpctr=9999999999&has_verified=1`, 'watch'))
-
-      // Using the player response from the HTML page leads to 403
-      // There should be a way to use it with a different environment but I was not able to find how
-      // It will be retrieved from '/player' endpoint
-      /*
-      const playerResponseStr = htmlPage.match(/ytInitialPlayerResponse\s*=\s*(\{.+?\});/)?.[1]
-
-      // not fatal if it is missing as we can retrieve it from Innertube ourselves
-      if (playerResponseStr) {
-        try {
-          playerResponse = JSON.parse(playerResponseStr)
-        } catch (e) {
-          console.warn('/player response extracted from the HTML page is invalid JSON', e)
-        }
-      } else {
-        console.warn('Could not find /player response in the HTML page')
-      }
-      */
 
       const nextResponseStr = htmlPage.match(/(?:window\s*\[\s*["']ytInitialData["']\s*\]|ytInitialData)\s*=\s*(\{.+?\});/)?.[1]
 
@@ -589,7 +569,6 @@ async function getWatchHTMLWatchPage(videoId, fetchFunc, cookie = undefined) {
     initialAttestationData,
     session,
     playerId,
-    playerResponse,
     nextResponse
   }
 }
@@ -702,6 +681,45 @@ function createWatchNextRequestBody(videoId) {
 }
 
 /**
+ * Replaces the SABR streams of a video with direct streaming URLs from the VISIONOS client.
+ * Those need no PO token, while YouTube often rejects the PO tokens of WEB sessions on VPN IP addresses
+ * and then only streams the first minute. Leaves the SABR streams in place if there are no direct ones,
+ * e.g. for videos that are made for kids.
+ * @param {string} videoId
+ * @param {import('youtubei.js').YT.VideoInfo} info
+ * @param {import('youtubei.js').Session} session
+ * @param {number} signatureTimestamp
+ * @returns {Promise<boolean>} whether the video has direct streams now
+ */
+async function useDirectStreams(videoId, info, session, signatureTimestamp) {
+  if (!info.streaming_data?.server_abr_streaming_url) {
+    return false
+  }
+
+  try {
+    const requestBody = createPlayerRequestBody(videoId, signatureTimestamp, undefined, 'VISIONOS')
+    const response = await session.actions.execute('/player', requestBody)
+    const { playability_status: playabilityStatus, streaming_data: streamingData } = Parser.parseResponse(response.data)
+
+    if (
+      playabilityStatus?.status !== 'OK' || !streamingData?.adaptive_formats.length ||
+      streamingData.adaptive_formats.some(format => !format.url || !format.index_range || !format.init_range)
+    ) {
+      console.warn(`No direct streams, using SABR instead (${playabilityStatus?.status}: ${playabilityStatus?.reason})`)
+      return false
+    }
+
+    info.streaming_data.adaptive_formats = streamingData.adaptive_formats
+    info.streaming_data.expires = streamingData.expires
+    info.streaming_data.server_abr_streaming_url = undefined
+    return true
+  } catch (error) {
+    console.warn('Failed to get the direct streams, using SABR instead', error)
+    return false
+  }
+}
+
+/**
  * @param {string} id
  * @returns {Promise<{
  *   info: import('youtubei.js').YT.VideoInfo,
@@ -712,7 +730,8 @@ function createWatchNextRequestBody(videoId) {
  *     osName: string,
  *     osVersion: string
  *   },
- *   adEndTimeUnixMs: number
+ *   adEndTimeUnixMs: number,
+ *   hasDirectStreams: boolean
  * }>}
  */
 export async function getLocalVideoInfo(id, cookie = undefined) {
@@ -775,7 +794,9 @@ export async function getLocalVideoInfo(id, cookie = undefined) {
   let nextResponse
   const context = htmlExtracts.session.context
 
-  if (!htmlExtracts.playerResponse && !htmlExtracts.nextResponse) {
+  // The player response embedded in the watch page was made without a PO token, and its streaming URLs
+  // frequently answer 403, so it is always requested again with the token (upstream PR #10230)
+  if (!htmlExtracts.nextResponse) {
     const combinedResponse = await htmlExtracts.session.actions.execute('/get_watch', {
       playerRequest: createPlayerRequestBody(id, player.signature_timestamp, contentPoToken),
       watchNextRequest: createWatchNextRequestBody(id)
@@ -793,14 +814,8 @@ export async function getLocalVideoInfo(id, cookie = undefined) {
       }).watchNextResponse
     }
   } else {
-    if (htmlExtracts.playerResponse) {
-      totalAdTimeMilliseconds = extractTotalAdTimeMilliseconds(htmlExtracts.playerResponse)
-
-      playerResponse = { data: htmlExtracts.playerResponse }
-    } else {
-      const requestBody = createPlayerRequestBody(id, player.signature_timestamp, contentPoToken)
-      playerResponse = await htmlExtracts.session.actions.execute('/player', requestBody)
-    }
+    const playerRequestBody = createPlayerRequestBody(id, player.signature_timestamp, contentPoToken)
+    playerResponse = await htmlExtracts.session.actions.execute('/player', playerRequestBody)
 
     if (htmlExtracts.nextResponse) {
       nextResponse = { data: htmlExtracts.nextResponse }
@@ -899,6 +914,12 @@ export async function getLocalVideoInfo(id, cookie = undefined) {
     info.storyboards = trailerInfo.storyboards
   }
 
+  // Cookies are only used for videos that need an account, which the VISIONOS client can't play
+  let hasDirectStreams = false
+  if (!cookie && info.playability_status.status === 'OK' && !hasTrailer && !info.basic_info.is_live && !info.basic_info.is_post_live_dvr) {
+    hasDirectStreams = await useDirectStreams(id, info, htmlExtracts.session, player.signature_timestamp)
+  }
+
   if (info.streaming_data) {
     await decipherFormats(info.streaming_data.formats, player)
 
@@ -946,6 +967,7 @@ export async function getLocalVideoInfo(id, cookie = undefined) {
     poToken: contentPoToken,
     clientInfo,
     adEndTimeUnixMs,
+    hasDirectStreams,
     contentDisclosures: extractLocalContentDisclosures(info),
   }
 }

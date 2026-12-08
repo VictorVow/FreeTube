@@ -19,6 +19,7 @@ This document describes the commits on the `fork` branch that sit on top of upst
 13. [SABR: a pending PO token is replaced in the live session, not by a reload](#sabr-a-pending-po-token-is-replaced-in-the-live-session-not-by-a-reload)
 14. [fix: one SABR backoff no longer triggers a player reload](#fix-one-sabr-backoff-no-longer-triggers-a-player-reload)
 15. [feat: proxy button cycles Off, ts-exit and NymVPN, right-click changes server](#feat-proxy-button-cycles-off-ts-exit-and-nymvpn-right-click-changes-server)
+16. [fix: playback stopping early on VPNs](#fix-playback-stopping-early-on-vpns)
 
 ---
 
@@ -180,6 +181,17 @@ Each press of the watch page proxy button moves to the next state: Off (grey), t
 - The SSH target and command are fixed in the main process, via a new `RECONNECT_NYM` IPC channel, and it needs passwordless SSH to `ubuntu@100.64.0.5`.
 
 Touches `src/constants.js`, `src/main/index.js`, `src/preload/interface.js`, `src/renderer/components/WatchVideoInfo/WatchVideoInfo.{vue,css}` and `static/locales/en-US.yaml`.
+
+## fix: playback stopping early on VPNs
+
+YouTube answered 403 for most videos on VPN IP addresses, and stopped the rest after 60 s by rejecting their PO token.
+
+- **Direct streams:** normal videos now get their streaming URLs from the VISIONOS client (`useDirectStreams` in `local.js`), which needs no PO token and has no preroll ads to wait for. Live streams, made for kids videos and videos played with account cookies still use SABR.
+- **SABR fallback:** the player response embedded in the watch page is no longer used, as its URLs answer 403 (upstream PR FreeTubeApp/FreeTube#10230). The "Electron" part is no longer stripped from the user agent, as that made about half of all PO tokens invalid (upstream PR FreeTubeApp/FreeTube#10192).
+- **IPv4 only for www.youtube.com:** YouTube blocks the IPv6 address of the Mullvad server but not its IPv4 address. Chromium can't turn IPv6 off, so `host-resolver-rules` maps the host to `ipv4.google.com`.
+- **Proxy button:** switching route reloads the video at the same position, because the streaming URLs are tied to the IP address. Turning the proxy off now also turns it off for the PO token generator.
+
+Touches `src/main/index.js`, `src/main/poTokenGenerator.js`, `src/preload/interface.js`, `src/renderer/helpers/api/local.js`, `src/renderer/views/Watch/Watch.js`, `src/renderer/components/WatchVideoInfo/WatchVideoInfo.vue` and `static/locales/en-US.yaml`.
 
 ---
 

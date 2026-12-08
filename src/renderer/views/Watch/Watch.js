@@ -577,7 +577,7 @@ export default defineComponent({
         }
 
         const videoInfo = await getLocalVideoInfo(this.videoId, accountCookie)
-        const { info: result, poToken, clientInfo, adEndTimeUnixMs, contentDisclosures } = videoInfo
+        const { info: result, poToken, clientInfo, adEndTimeUnixMs, hasDirectStreams, contentDisclosures } = videoInfo
         this.contentDisclosures = contentDisclosures || null
         this.localVideoInfo = result
 
@@ -610,7 +610,8 @@ export default defineComponent({
 
         this.contentDisclosures = contentDisclosures || null
 
-        this.adEndTimeUnixMs = adEndTimeUnixMs
+        // The direct streams come from a client without ads, so there is no ad to wait for
+        this.adEndTimeUnixMs = hasDirectStreams && this.activeFormat !== 'legacy' ? 0 : adEndTimeUnixMs
 
         this.isFamilyFriendly = result.basic_info.is_family_safe
 
