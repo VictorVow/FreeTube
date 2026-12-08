@@ -197,7 +197,7 @@ import FtSubscribeButton from '../FtSubscribeButton/FtSubscribeButton.vue'
 
 import store from '../../store'
 
-import { formatNumber, showToast, getLocalesWithFallback } from '../../helpers/utils'
+import { debounce, formatNumber, showToast, getLocalesWithFallback } from '../../helpers/utils'
 import { clearAccountCookies, refreshAccountCookies } from '../../helpers/api/local'
 
 const props = defineProps({
@@ -438,21 +438,34 @@ const proxyButtonTitle = computed(() => {
   }
 })
 
+/**
+ * YouTube ties the streaming URLs to the IP address that requested them,
+ * so the video has to be requested again after the route changes.
+ * Debounced so that pressing the button twice to skip a state only reloads once.
+ */
+const reloadAfterRouteChange = debounce(() => {
+  // A captcha on the old IP address says nothing about the new one, so try the watch page again
+  sessionStorage.removeItem('playerHtmlHomepageFallback')
+  reloadPlayer()
+}, 1200)
+
 /** Off -> ts-exit -> NymVPN -> Off */
-function cycleProxy() {
+async function cycleProxy() {
   const enable = proxyMode.value !== 'nym'
   const port = proxyMode.value === 'ts-exit' ? NYM_PROXY_PORT : TS_EXIT_PROXY_PORT
 
-  if (process.env.IS_ELECTRON) {
-    if (enable) {
-      window.ftElectron.enableProxy(`${store.getters.getProxyProtocol}://${store.getters.getProxyHostname}:${port}`)
-    } else {
-      window.ftElectron.disableProxy()
-    }
-  }
-
   store.dispatch('updateProxyPort', port)
   store.dispatch('updateUseProxy', enable)
+
+  if (process.env.IS_ELECTRON) {
+    if (enable) {
+      await window.ftElectron.enableProxy(`${store.getters.getProxyProtocol}://${store.getters.getProxyHostname}:${port}`)
+    } else {
+      await window.ftElectron.disableProxy()
+    }
+
+    reloadAfterRouteChange()
+  }
 }
 
 const reconnectingNym = ref(false)
@@ -467,9 +480,16 @@ async function reconnectNym() {
   showToast(t('Settings.Proxy Settings.NymVPN Reconnecting'))
 
   try {
-    showToast(await window.ftElectron.reconnectNym()
-      ? t('Settings.Proxy Settings.NymVPN Reconnected')
-      : t('Settings.Proxy Settings.NymVPN Reconnect Failed'))
+    if (await window.ftElectron.reconnectNym()) {
+      showToast(t('Settings.Proxy Settings.NymVPN Reconnected'))
+
+      // the route may have been changed while waiting
+      if (proxyMode.value === 'nym') {
+        reloadAfterRouteChange()
+      }
+    } else {
+      showToast(t('Settings.Proxy Settings.NymVPN Reconnect Failed'))
+    }
   } finally {
     reconnectingNym.value = false
   }

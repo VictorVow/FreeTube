@@ -314,6 +314,11 @@ function runApp() {
     app.commandLine.appendSwitch('disable-http-cache')
   }
 
+  // YouTube blocks the IPv6 addresses of some VPN servers while their IPv4 address works, and Chromium has no switch
+  // to turn IPv6 off. ipv4.google.com only has IPv4 addresses and its servers also answer for www.youtube.com,
+  // TLS is still verified against www.youtube.com. HTTP proxies resolve the host themselves, so they are unaffected.
+  app.commandLine.appendSwitch('host-resolver-rules', 'MAP www.youtube.com ipv4.google.com')
+
   const DISABLE_HARDWARE_ACCELERATION_PATH = `${userDataPath}/experiment-disable-hardware-acceleration`
   const disableHardwareAcceleration = existsSync(DISABLE_HARDWARE_ACCELERATION_PATH)
   if (disableHardwareAcceleration) {
@@ -563,7 +568,7 @@ function runApp() {
 
     const fixedUserAgent = session.defaultSession.getUserAgent()
       .split(' ')
-      .filter(part => !part.includes('Electron') && !part.includes(packageDetails.productName))
+      .filter(part => !part.includes(packageDetails.productName))
       .join(' ')
     session.defaultSession.setUserAgent(fixedUserAgent)
 
@@ -1339,26 +1344,26 @@ function runApp() {
     }
   })
 
-  ipcMain.on(IpcChannels.ENABLE_PROXY, (event, url) => {
+  ipcMain.handle(IpcChannels.ENABLE_PROXY, async (event, url) => {
     if (!isFreeTubeUrl(event.senderFrame.url)) {
       return
     }
 
-    session.defaultSession.setProxy({
+    proxyUrl = url
+    await session.defaultSession.setProxy({
       proxyRules: url
     })
-    proxyUrl = url
-    session.defaultSession.closeAllConnections()
+    await session.defaultSession.closeAllConnections()
   })
 
-  ipcMain.on(IpcChannels.DISABLE_PROXY, (event) => {
+  ipcMain.handle(IpcChannels.DISABLE_PROXY, async (event) => {
     if (!isFreeTubeUrl(event.senderFrame.url)) {
       return
     }
 
-    session.defaultSession.setProxy({})
     proxyUrl = undefined
-    session.defaultSession.closeAllConnections()
+    await session.defaultSession.setProxy({})
+    await session.defaultSession.closeAllConnections()
   })
 
   // Moves NymVPN on ts-exit to another gateway and waits until it is connected again.

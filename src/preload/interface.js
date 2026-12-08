@@ -50,11 +50,11 @@ export default {
    * @param {string} url
    */
   enableProxy: (url) => {
-    ipcRenderer.send(IpcChannels.ENABLE_PROXY, url)
+    return ipcRenderer.invoke(IpcChannels.ENABLE_PROXY, url)
   },
 
   disableProxy: () => {
-    ipcRenderer.send(IpcChannels.DISABLE_PROXY)
+    return ipcRenderer.invoke(IpcChannels.DISABLE_PROXY)
   },
 
   /**

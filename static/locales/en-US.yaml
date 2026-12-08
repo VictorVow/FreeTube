@@ -686,7 +686,7 @@ Settings:
     Toggle ts-exit: "Proxy: ts-exit"
     Toggle NymVPN: "Proxy: NymVPN (right-click to change server)"
     NymVPN Reconnecting: Changing NymVPN server...
-    NymVPN Reconnected: NymVPN reconnected. Reload the video if it doesn't play.
+    NymVPN Reconnected: NymVPN reconnected
     NymVPN Reconnect Failed: NymVPN failed to reconnect
     Toggle Off: "Proxy: off"
     Proxy Protocol: Proxy Protocol
