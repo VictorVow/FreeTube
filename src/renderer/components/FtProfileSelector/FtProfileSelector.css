@@ -26,12 +26,12 @@
   position: absolute;
   inset-block-start: 60px;
   inset-inline-end: 10px;
-  inline-size: min(calc(var(--profile-column-width) * var(--profile-columns, 1)), 90vw);
+  inline-size: min(calc(var(--profile-column-width) * var(--profile-columns, 1)), 90vi);
   block-size: auto;
   padding: 5px;
   background-color: var(--card-bg-color);
   box-shadow: 0 0 4px var(--scrollbar-color-hover);
-  overflow-x: hidden;
+  overflow-inline: hidden;
 }
 
 .profileWrapper {
@@ -67,7 +67,7 @@ the configured Profile Select Dropdown Columns setting. */
   }
 
   .profileList {
-    inline-size: min(var(--profile-column-width), 90vw);
+    inline-size: min(var(--profile-column-width), 90vi);
   }
 }
 
